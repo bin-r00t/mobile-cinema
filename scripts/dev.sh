@@ -89,9 +89,13 @@ LOGS="$(mktemp -d)"
 SERVER_PID=""
 WEB_PID=""
 
+# npm does not pass a signal on to the script it runs: killing the npm
+# process would orphan the server and the web app, and they would keep
+# their ports. Each child therefore leads a process group of its own
+# (setsid), and the trap kills the whole group, not just the wrapper.
 cleanup() {
-  [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2> /dev/null || true
-  [ -n "$WEB_PID" ] && kill "$WEB_PID" 2> /dev/null || true
+  [ -n "$SERVER_PID" ] && kill -- -"$SERVER_PID" 2> /dev/null || true
+  [ -n "$WEB_PID" ] && kill -- -"$WEB_PID" 2> /dev/null || true
   rm -rf "$LOGS"
 }
 trap cleanup EXIT
@@ -99,9 +103,9 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 echo "Starting the API and the web app ..."
-npm run dev --workspace @mobile-cinema/server > "$LOGS/server.log" 2>&1 &
+setsid npm run dev --workspace @mobile-cinema/server > "$LOGS/server.log" 2>&1 &
 SERVER_PID=$!
-API_TARGET="http://$API_HOST:$API_PORT" npm run dev --workspace @mobile-cinema/web > "$LOGS/web.log" 2>&1 &
+API_TARGET="http://$API_HOST:$API_PORT" setsid npm run dev --workspace @mobile-cinema/web > "$LOGS/web.log" 2>&1 &
 WEB_PID=$!
 
 # The API is up when health answers; the web app announces the port it
@@ -131,6 +135,8 @@ echo "  curl -X POST http://$API_HOST:$API_PORT/api/scan"
 echo
 echo "Stop everything with Ctrl-C."
 
-# When one of the two stops, the other has nothing to serve; stop it too.
+# When one of the two wrappers exits, the other has nothing to serve;
+# stop it too. A crash does not exit the server wrapper on its own:
+# node --watch keeps watching for changes — stop the script by hand.
 wait -n "$SERVER_PID" "$WEB_PID" || true
 cleanup
