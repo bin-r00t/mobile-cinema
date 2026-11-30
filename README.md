@@ -150,6 +150,24 @@ The API listens on port 3002 and the player on the first free port from
 server. (`npm run dev` alone starts only the API: npm runs the workspaces
 one after the other, and the API never returns.)
 
+### A smoke test
+
+`scripts/smoke.sh` walks the whole API against a library it builds
+itself: three small movies with ffmpeg, a server on a free port, a scan,
+and then every endpoint the player depends on — the list, the search, the
+detail, the poster, a range request over the progressive stream, the HLS
+pipeline, the subtitles and the playback progress. It runs on a clean
+checkout (it installs the dependencies itself when they are missing) and
+stops at the first endpoint that answers wrong:
+
+```sh
+scripts/smoke.sh
+```
+
+The library, the catalog and the cache live in a temporary directory
+that is removed at the end. When a check fails, the directory is kept
+and its path is printed, so the log of the server can be read.
+
 ## The theater mode
 
 `Play` in the detail page takes the whole screen: the theater is a fixed
